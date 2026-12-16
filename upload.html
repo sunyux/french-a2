@@ -32,7 +32,7 @@ $("f").onchange = async e => {
   try {
     say("正在读文件…");
     const x = await f.text().then(JSON.parse).catch(() => null);
-    if (!x || !x.manifest || !x.docs) throw new Error("选错文件了，应该是 a2-content.json");
+    if (!x || !x.docs || !(x.manifest || x.part)) throw new Error("选错文件了，应该是 a2-content.json");
     const have = new Set(); let page = "";
     do {
       const r = await call(`?pageSize=300&mask.fieldPaths=n${page && `&pageToken=${encodeURIComponent(page)}`}`);
@@ -53,10 +53,13 @@ $("f").onchange = async e => {
       }
     };
     await Promise.all([1, 2, 3, 4].map(worker));
+    if (x.part) { say(`第 ${x.part} 部分传完，接着传下一部分。`); $("go").disabled = false; return; }   // 分批上传：最后一批才带目录
+    const all = new Set(x.all || names), lost = [...all].filter(n => !have.has(n) && !x.docs[n]);
+    if (lost.length) throw new Error(`还缺 ${lost.length} 份内容，前面的部分没有传完`);
     const r = await call("/manifest", { method: "PATCH", body: JSON.stringify({ fields: { v: { stringValue: JSON.stringify(x.manifest) } } }) });
     if (!r.ok) throw new Error(`目录：HTTP ${r.status}`);
-    for (const n of have) if (n !== "manifest" && !x.docs[n]) await call(`/${n}`, { method: "DELETE" });   // 旧版本不再用到的内容
-    $("bar").style.width = "100%"; say(`全部传完，一共 ${names.length} 份。`);
+    for (const n of have) if (n !== "manifest" && !all.has(n)) await call(`/${n}`, { method: "DELETE" });   // 旧版本不再用到的内容
+    $("bar").style.width = "100%"; say(`全部传完，一共 ${all.size} 份。`);
     const a = document.createElement("a"); a.href = "./"; a.textContent = "打开学习本 →"; $("msg").append(" ", a);
   } catch (err) { say(err.message); }
   $("go").disabled = false;

@@ -1,6 +1,6 @@
 "use strict";
 // 程序文件：先用网络，断网用缓存。课程页面：只从这台设备的 a2-content 里读（登录后由 cloud.js 下载）
-const SHELL = "a2-shell-f243286b19", FILES = ["index.html", "upload.html", "cloud.js", "dico.js", "firebase-config.js"], SDK = ["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"], STORE = "a2-content";
+const SHELL = "a2-shell-dd3a8094d6", FILES = ["index.html", "upload.html", "cloud.js", "dico.js", "firebase-config.js"], SDK = ["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"], STORE = "a2-content";
 const ROOT = new URL("./", location).pathname, CONTENT = /^((home|a2-\d+-\d)\.html|dico\.json|listen\/.+)$/;
 self.addEventListener("install", e => e.waitUntil(caches.open(SHELL).then(c => Promise.all([
   c.addAll(FILES.map(f => new Request(ROOT + f, { cache: "reload" }))),
