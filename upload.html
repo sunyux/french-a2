@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>上传 A2 课程内容</title>
+<style>
+body{margin:0;background:#f2f4f1;color:#000;font:16px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif}
+main{width:min(36rem,calc(100vw - 32px));margin:40px auto;background:#fbfcfa;border:1px solid #dde3dd;border-radius:14px;padding:24px;box-sizing:border-box}
+h1{font:650 1.6rem/1.2 Georgia,"Songti SC",serif;margin:0 0 10px}
+button{font:inherit;font-weight:500;background:#2f5d86;color:#fff;border:0;border-radius:10px;padding:10px 18px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.bar{height:10px;background:#dde3dd;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#5d8a68}
+</style></head>
+<body><main><h1>上传 A2 课程内容</h1>
+<p>给主人用，在电脑上做一次就行。选 <b>a2-content.json</b>，它会传到你自己的 Firestore。中断了再选一次，会接着传。</p>
+<p><button id="in">1. 用 Google 登录</button> <button id="go" disabled>2. 选文件并上传</button><input id="f" type="file" accept=".json,application/json" hidden></p>
+<p id="msg" role="status"></p><div class="bar"><i id="bar"></i></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), say = t => { $("msg").textContent = t; };
+const auth = firebase.initializeApp(FIREBASE_CONFIG, "a2").auth();
+const FS = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/a2_files`;
+const call = async (path, opt = {}) => fetch(FS + path, { ...opt, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await auth.currentUser.getIdToken()}` } });
+auth.onAuthStateChanged(u => { $("go").disabled = !u; if (u) say(`已登录：${u.email}`); });
+$("in").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => say(`登录失败：${e.code}`));
+$("go").onclick = () => $("f").click();
+$("f").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  $("go").disabled = true;
+  try {
+    say("正在读文件…");
+    const x = await f.text().then(JSON.parse).catch(() => null);
+    if (!x || !x.manifest || !x.docs) throw new Error("选错文件了，应该是 a2-content.json");
+    const have = new Set(); let page = "";
+    do {
+      const r = await call(`?pageSize=300&mask.fieldPaths=n${page && `&pageToken=${encodeURIComponent(page)}`}`);
+      if (!r.ok) throw new Error(r.status === 403 ? "没有权限：先在 Firebase 里发布新规则，并用规则里写的那个账号登录" : `HTTP ${r.status}`);
+      const j = await r.json(); (j.documents || []).forEach(d => have.add(d.name.split("/").pop())); page = j.nextPageToken || "";
+    } while (page);
+    const names = Object.keys(x.docs), todo = names.filter(n => !have.has(n)); let done = names.length - todo.length;
+    const worker = async () => {
+      for (let n; (n = todo.shift());) {
+        const body = JSON.stringify({ fields: { d: { bytesValue: x.docs[n] } } });
+        for (let k = 0; ; k++) {
+          const r = await call(`/${n}`, { method: "PATCH", body }).catch(() => null);
+          if (r && r.ok) break;
+          if (k === 4 || (r && r.status === 403)) throw new Error(r ? `${n}：HTTP ${r.status}` : "网络断了，再点一次会接着传");
+          await new Promise(s => setTimeout(s, 1500 * (k + 1)));
+        }
+        done++; say(`已传 ${done} / ${names.length}`); $("bar").style.width = done / names.length * 100 + "%";
+      }
+    };
+    await Promise.all([1, 2, 3, 4].map(worker));
+    const r = await call("/manifest", { method: "PATCH", body: JSON.stringify({ fields: { v: { stringValue: JSON.stringify(x.manifest) } } }) });
+    if (!r.ok) throw new Error(`目录：HTTP ${r.status}`);
+    for (const n of have) if (n !== "manifest" && !x.docs[n]) await call(`/${n}`, { method: "DELETE" });   // 旧版本不再用到的内容
+    $("bar").style.width = "100%"; say(`全部传完，一共 ${names.length} 份。`);
+    const a = document.createElement("a"); a.href = "./"; a.textContent = "打开学习本 →"; $("msg").append(" ", a);
+  } catch (err) { say(err.message); }
+  $("go").disabled = false;
+};
+</script></body></html>

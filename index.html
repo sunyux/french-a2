@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Mon français · A2</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f1e6;color:#000;font:16px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif}
+main{width:min(30rem,calc(100vw - 32px));background:#fffaf1;border:1px solid #e6dccb;border-left:4px solid #b7892f;border-radius:14px;padding:24px}
+h1{font:650 1.7rem/1.2 Georgia,"Songti SC",serif;margin:0 0 10px}
+p{margin:0 0 12px} p:last-child{margin:0}
+button{font:inherit;font-weight:500;background:#2f5d86;color:#fff;border:0;border-radius:10px;padding:10px 20px;cursor:pointer}
+button.plain{background:none;color:#000;border:1px solid #999}
+button:focus-visible{outline:2px solid #000;outline-offset:2px}
+</style></head>
+<body><main><h1>Mon français · A2</h1><div id="box" role="status"><p>Un instant…</p></div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="cloud.js"></script>
+<script>
+"use strict";
+(async () => {
+  const box = document.getElementById("box");
+  const say = (text, ...btns) => {
+    box.textContent = ""; const p = document.createElement("p"); p.textContent = text; box.append(p);
+    if (btns.length) { const q = document.createElement("p"); btns.forEach(([t, fn, plain]) => { const b = document.createElement("button"); b.textContent = t; if (plain) b.className = "plain"; b.onclick = () => fn(b); q.append(b, " "); }); box.append(q); }
+  };
+  const want = new URLSearchParams(location.search).get("go") || "", go = A2.PAGE.test(want) ? want : "home.html";
+  const enter = () => location.replace(A2.ROOT + go);
+  if (!("serviceWorker" in navigator) || !("caches" in window)) return say("Ce navigateur est trop ancien, ou en navigation privée. Ouvre la page dans Safari ou Chrome. (Please use a recent Safari or Chrome, not a private window.)");
+  if (!A2.hasSdk) return say("La connexion Google ne se charge pas. Vérifie ton réseau. (Google sign-in did not load. Check your network.)", ["Recharger", () => location.reload()]);
+  try { await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }); await navigator.serviceWorker.ready; }
+  catch (e) { return say("La page n'est pas prête. (" + e.message + ")", ["Recharger", () => location.reload()]); }
+  const user = await A2.ready, have = await A2.has("home.html");
+  if (!user) {
+    if (!navigator.onLine) return say("Pas de réseau. La première connexion demande Internet. (You are offline and not signed in yet.)", ["Recharger", () => location.reload()]);
+    const login = msg => say(msg || "Connecte-toi avec ton compte Google. Tes réponses et tes erreurs sont enregistrées dans ta base de données, sur tous tes appareils. (Sign in with Google to save your answers and mistakes.)", ["Se connecter avec Google", async () => {
+      try { await A2.signIn(); location.reload(); }
+      catch (e) { login(/popup/.test(e.code || "") ? "La fenêtre est fermée ou bloquée. Autorise les fenêtres pop-up et réessaie. (Allow pop-ups and try again.)" : "Connexion impossible : " + (e.code || e.message)); }
+    }]);
+    return login();
+  }
+  if (have) return enter();
+  say("Première visite sur cet appareil : je télécharge les leçons…");
+  try { await A2.update(); enter(); }
+  catch (e) {
+    const out = ["Changer de compte", () => A2.signOut(), true], again = ["Réessayer", () => location.reload()];
+    if (e.status === 404) say("La connexion marche, mais les leçons ne sont pas encore en ligne. (Signed in, but the lessons are not uploaded yet.)", ["Envoyer les leçons", () => { location.href = "upload.html"; }], out);
+    else if (e.status === 403) say(user.email + " n'a pas accès. Change de compte. (No access: use the owner's account, or publish the new rules in Firebase.)", again, out);
+    else say("Téléchargement incomplet : " + e.message, again);
+  }
+})();
+</script></body></html>

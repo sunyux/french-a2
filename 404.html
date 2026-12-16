@@ -1,0 +1,7 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Mon français · A2</title>
+<p>Un instant… <a href="/french-a2/">Accueil</a></p>
+<script>
+// 课程页面不在公开仓库里：这台设备还没有内容时，先去首页登录，再回到要看的那一页
+const r = "/french-a2/";
+if (location.pathname.startsWith(r)) location.replace(r + "?go=" + encodeURIComponent(decodeURIComponent(location.pathname.slice(r.length))));
+</script></html>
